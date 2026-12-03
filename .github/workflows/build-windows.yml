@@ -1,0 +1,33 @@
+name: Build Conversor Figaro1K (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "conversor.py"
+      - "requirements.txt"
+      - ".github/workflows/build-windows.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Build executable
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name ConversorFigaro1K conversor.py
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConversorFigaro1K-Windows
+          path: dist/ConversorFigaro1K.exe
+          if-no-files-found: error
