@@ -172,7 +172,7 @@ def convert_files(parquet_paths: list[str], output_dir: str, image_field: str,
                             raw_mask, mask_source = extract_payload(nested_value(row, mask_field))
                             if raw_mask:
                                 mask_path = write_image(raw_mask, masks_dir, stem, mask_source)
-                                mask_relative = str(mask_path.relative_to(root)).replace("\\\\", "/")
+                                mask_relative = str(mask_path.relative_to(root)).replace("\\", "/")
                                 report["masks_written"] += 1
 
                         record = {
@@ -180,12 +180,12 @@ def convert_files(parquet_paths: list[str], output_dir: str, image_field: str,
                             "partition": partition,
                             "source_parquet": Path(parquet_path).name,
                             "source_row": index,
-                            "image": str(image_path.relative_to(root)).replace("\\\\", "/"),
+                            "image": str(image_path.relative_to(root)).replace("\\", "/"),
                             "mask": mask_relative,
                             "label": jsonable(nested_value(row, label_field)) if label_field else None,
                             "sha256": digest,
                         }
-                        metadata_file.write(json.dumps(record, ensure_ascii=False) + "\\n")
+                        metadata_file.write(json.dumps(record, ensure_ascii=False) + "\n")
                     except Exception as exc:
                         report["errors"].append({"file": Path(parquet_path).name, "row": index, "error": str(exc)})
                         if log:
@@ -285,7 +285,7 @@ class App(tk.Tk):
             # Choose likely image fields, but leave the choice visible/editable.
             likely = next((f for f in self.fields if any(x in f.lower() for x in ("image", "photo", "picture"))), self.fields[0] if self.fields else "")
             self.image_field.set(likely)
-            messagebox.showinfo("Inspección", "\\n".join(details) + "\\n\\nCampos:\\n" + "\\n".join(self.fields))
+            messagebox.showinfo("Inspección", "\n".join(details) + "\n\nCampos:\n" + "\n".join(self.fields))
             self.status.set(f"Inspección completada: {len(self.fields)} campos detectados.")
         except Exception as exc:
             messagebox.showerror("No se pudo inspeccionar", str(exc))
@@ -313,7 +313,7 @@ class App(tk.Tk):
                 result = convert_files(paths, self.output_path.get(), self.image_field.get(),
                                        self.mask_field.get(), self.label_field.get(), progress, log)
                 self.after(0, lambda: messagebox.showinfo("Conversión terminada",
-                    f"Filas: {result['rows_read']}\\nImágenes: {result['images_written']}\\nMáscaras: {result['masks_written']}\\nDuplicados: {result['duplicates']}\\nErrores: {len(result['errors'])}"))
+                    f"Filas: {result['rows_read']}\nImágenes: {result['images_written']}\nMáscaras: {result['masks_written']}\nDuplicados: {result['duplicates']}\nErrores: {len(result['errors'])}"))
                 self.after(0, lambda: self.status.set("Conversión terminada. Revisa informe.json e informe.csv."))
             except Exception:
                 detail = traceback.format_exc()
