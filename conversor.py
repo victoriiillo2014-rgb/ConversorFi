@@ -132,16 +132,27 @@ def convert_files(parquet_paths: list[str], output_dir: str, image_field: str,
     import pyarrow.parquet as pq
 
     root = Path(output_dir)
+    if root.exists() and any(root.iterdir()):
+        raise FileExistsError(
+            f"La carpeta de destino no está vacía: {root}. "
+            "Elige una carpeta nueva para no sobrescribir datos."
+        )
     root.mkdir(parents=True, exist_ok=True)
-    images_dir, masks_dir = root / "images", root / "masks"
-    metadata_path = root / "metadata.jsonl"
+    images_dir = root / "Originales"
+    masks_dir = root / "Mascaras"
+    labels_dir = root / "Etiquetas"
+    metadata_dir = root / "Metadatos"
+    for folder in (images_dir, masks_dir, labels_dir, metadata_dir):
+        folder.mkdir(parents=True, exist_ok=True)
+    metadata_path = metadata_dir / "registros.jsonl"
+    labels_path = labels_dir / "etiquetas.jsonl"
     seen: set[str] = set()
     report = {"rows_read": 0, "images_written": 0, "masks_written": 0,
               "duplicates": 0, "missing_images": 0, "errors": []}
     total = sum(pq.ParquetFile(p).metadata.num_rows for p in parquet_paths)
     done = 0
 
-    with metadata_path.open("w", encoding="utf-8") as metadata_file:
+    with metadata_path.open("w", encoding="utf-8") as metadata_file, labels_path.open("w", encoding="utf-8") as labels_file:
         for parquet_path in parquet_paths:
             parquet = pq.ParquetFile(parquet_path)
             partition = safe_name(Path(parquet_path).stem.split("-")[0], "part")
@@ -186,6 +197,10 @@ def convert_files(parquet_paths: list[str], output_dir: str, image_field: str,
                             "sha256": digest,
                         }
                         metadata_file.write(json.dumps(record, ensure_ascii=False) + "\n")
+                        labels_file.write(json.dumps(
+                            {"id": stem, "label": record["label"]},
+                            ensure_ascii=False
+                        ) + "\n")
                     except Exception as exc:
                         report["errors"].append({"file": Path(parquet_path).name, "row": index, "error": str(exc)})
                         if log:
@@ -195,13 +210,34 @@ def convert_files(parquet_paths: list[str], output_dir: str, image_field: str,
                         progress(done, total)
 
     report["total_rows"] = total
-    report_path = root / "informe.json"
+    report_path = metadata_dir / "informe.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    with (root / "informe.csv").open("w", newline="", encoding="utf-8-sig") as f:
+    with (metadata_dir / "informe.csv").open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
         writer.writerow(["archivo", "fila", "error"])
         for item in report["errors"]:
             writer.writerow([item["file"], item["row"], item["error"]])
+    manifest = {
+        "library": "Figaro1K",
+        "format_version": 1,
+        "image_directory": "Originales",
+        "mask_directory": "Mascaras",
+        "label_directory": "Etiquetas",
+        "metadata_directory": "Metadatos",
+        "metadata_file": "Metadatos/registros.jsonl",
+        "labels_file": "Etiquetas/etiquetas.jsonl",
+        "source_parquet_files": [Path(p).name for p in parquet_paths],
+        "selected_fields": {
+            "image": image_field,
+            "mask": mask_field or None,
+            "label": label_field or None,
+        },
+        "label_values_are_preserved_raw": True,
+        "mask_field_selected": bool(mask_field),
+    }
+    (metadata_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
     return report
 
 
@@ -300,7 +336,7 @@ class App(tk.Tk):
         if not paths or not self.output_path.get() or not self.image_field.get():
             messagebox.showwarning(APP_TITLE, "Selecciona Parquet, carpeta de salida e imagen; después inspecciona.")
             return
-        if not messagebox.askyesno(APP_TITLE, "Se crearán images/, masks/, metadata.jsonl e informes en la carpeta elegida. ¿Continuar?"):
+        if not messagebox.askyesno(APP_TITLE, "Se crearán Originales/, Mascaras/, Etiquetas/ y Metadatos/ en la carpeta elegida. La carpeta debe estar vacía. ¿Continuar?"):
             return
         self.progress["value"] = 0
         self.status.set("Convirtiendo…")
